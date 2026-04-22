@@ -1,0 +1,24 @@
+GameProject {
+ ID "abufixAmbientReforgerLobby"
+ GUID "6920D88C5C3AC6B8"
+ TITLE "abu_fixAmbientReforgerLobby"
+ Dependencies {
+  "58D0FB3206B6F859" "1337133713371337" "5EAF2B0473DB5A99" "612F512CD4CB21D5"
+ }
+ Configurations {
+  GameProjectConfig PC {
+  }
+  GameProjectConfig XBOX_ONE {
+  }
+  GameProjectConfig XBOX_SERIES {
+  }
+  GameProjectConfig PS4 {
+  }
+  GameProjectConfig PS5 {
+  }
+  GameProjectConfig HEADLESS {
+  }
+  GameProjectConfig Xbox {
+  }
+ }
+}
