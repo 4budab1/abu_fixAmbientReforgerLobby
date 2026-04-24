@@ -1,40 +1,25 @@
 modded class PS_GameModeCoop
 {
-	protected float m_fABU_StoredSFXVolume = 1.0;
-	protected bool m_bABU_VolumeStored = false;
 	protected bool m_bABU_IsMuted = false;
-	protected bool m_bABU_Initialized = false;
 	protected bool m_bABU_EarplugsWasMuted = false;
+	protected bool m_bABU_EarplugsSubscribed = false;
+
+	override void OnGameStateChanged()
+	{
+		ABU_CheckAndMuteState(GetState());
+
+		super.OnGameStateChanged();
+	}
 
 	override void EOnInit(IEntity owner)
 	{
 		super.EOnInit(owner);
+
 		GetGame().GetCallqueue().CallLater(ABU_Initialize, 500, false);
 	}
 
 	protected void ABU_Initialize()
 	{
-		if (m_bABU_Initialized)
-			return;
-
-		m_bABU_Initialized = true;
-		ABU_CheckAndMuteState(GetState());
-	}
-
-	override void OnGameStateChanged()
-	{
-		super.OnGameStateChanged();
-		ABU_CheckAndMuteState(GetState());
-	}
-
-	override void OnPlayerConnected(int playerId)
-	{
-		super.OnPlayerConnected(playerId);
-
-		int localPlayerId = GetGame().GetPlayerController().GetPlayerId();
-		if (playerId != localPlayerId)
-			return;
-
 		ABU_CheckAndMuteState(GetState());
 	}
 
@@ -42,26 +27,65 @@ modded class PS_GameModeCoop
 	{
 		switch (state)
 		{
-			case SCR_EGameModeState.PREGAME:
-			case SCR_EGameModeState.SLOTSELECTION:
-			case SCR_EGameModeState.CUTSCENE:
-			case SCR_EGameModeState.BRIEFING:
-			{
-				ABU_StoreAndMuteVolume();
-				break;
-			}
-
-			case SCR_EGameModeState.GAME:
-			{
+		case SCR_EGameModeState.PREGAME:
+		case SCR_EGameModeState.SLOTSELECTION:
+		case SCR_EGameModeState.CUTSCENE:
+		case SCR_EGameModeState.BRIEFING:
+		{
+			ABU_StoreAndMuteVolume();
+			break;
+		}
+		case SCR_EGameModeState.GAME:
+		{
+			ABU_RestoreVolume();
+			break;
+		}
+		case SCR_EGameModeState.DEBRIEFING:
+		case SCR_EGameModeState.POSTGAME:
+		{
+			if (m_bABU_IsMuted)
 				ABU_RestoreVolume();
-				break;
-			}
+			break;
+		}
 		}
 	}
 
 	protected WCS_Earplugs_System ABU_GetEarplugsSystem()
 	{
 		return WCS_Earplugs_System.Cast(GetGame().GetWorld().FindSystem(WCS_Earplugs_System));
+	}
+
+	protected void ABU_SubscribeEarplugs()
+	{
+		if (m_bABU_EarplugsSubscribed)
+			return;
+
+		WCS_Earplugs_System earplugs = ABU_GetEarplugsSystem();
+		if (!earplugs)
+			return;
+
+		WCS_Earplugs_System.ConnectEvent(earplugs.OnEarplugsToggled, ABU_OnEarplugsToggled);
+		m_bABU_EarplugsSubscribed = true;
+	}
+
+	protected void ABU_UnsubscribeEarplugs()
+	{
+		if (!m_bABU_EarplugsSubscribed)
+			return;
+
+		WCS_Earplugs_System earplugs = ABU_GetEarplugsSystem();
+		if (!earplugs)
+			return;
+
+		WCS_Earplugs_System.DisconnectEvents(earplugs, this);
+		m_bABU_EarplugsSubscribed = false;
+	}
+
+	[ReceiverAttribute()]
+	protected void ABU_OnEarplugsToggled(bool bState)
+	{
+		if (m_bABU_IsMuted)
+			m_bABU_EarplugsWasMuted = bState;
 	}
 
 	protected void ABU_StoreAndMuteVolume()
@@ -73,45 +97,38 @@ modded class PS_GameModeCoop
 		if (earplugs)
 		{
 			m_bABU_EarplugsWasMuted = earplugs.bMuted;
-			if (earplugs.bMuted)
-			{
-				AudioSystem.SetMasterVolume(AudioSystem.SFX, earplugs.SFX_DefaultVolume);
-				earplugs.bMuted = false;
-			}
-			m_fABU_StoredSFXVolume = AudioSystem.GetMasterVolume(AudioSystem.SFX);
-		}
-		else
-		{
-			m_fABU_StoredSFXVolume = AudioSystem.GetMasterVolume(AudioSystem.SFX);
+			ABU_SubscribeEarplugs();
 		}
 
-		m_bABU_VolumeStored = true;
 		m_bABU_IsMuted = true;
 		AudioSystem.SetMasterVolume(AudioSystem.SFX, 0.0);
 	}
 
 	protected void ABU_RestoreVolume()
 	{
-		if (!m_bABU_VolumeStored || !m_bABU_IsMuted)
+		if (!m_bABU_IsMuted)
 			return;
 
-		AudioSystem.SetMasterVolume(AudioSystem.SFX, m_fABU_StoredSFXVolume);
-		m_bABU_IsMuted = false;
+		ABU_UnsubscribeEarplugs();
 
 		WCS_Earplugs_System earplugs = ABU_GetEarplugsSystem();
-		if (earplugs && m_bABU_EarplugsWasMuted)
+		if (earplugs)
 		{
-			GetGame().GetCallqueue().CallLater(ABU_RestoreEarplugsState, 100, false);
+			if (m_bABU_EarplugsWasMuted)
+			{
+				earplugs.bMuted = true;
+				earplugs.OnUserSettingsChanged();
+			}
+			else
+			{
+				AudioSystem.SetMasterVolume(AudioSystem.SFX, earplugs.SFX_DefaultVolume);
+			}
 		}
-	}
+		else
+		{
+			AudioSystem.SetMasterVolume(AudioSystem.SFX, 1.0);
+		}
 
-	protected void ABU_RestoreEarplugsState()
-	{
-		WCS_Earplugs_System earplugs = ABU_GetEarplugsSystem();
-		if (!earplugs)
-			return;
-
-		earplugs.bMuted = true;
-		AudioSystem.SetMasterVolume(AudioSystem.SFX, earplugs.EarplugsVolume);
+		m_bABU_IsMuted = false;
 	}
 }
